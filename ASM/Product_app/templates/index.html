@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Product Information Management</title>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 30px; background-color: #f8f9fa; }
+        h1, h2 { color: #333; }
+        .container { max-width: 1000px; margin: 0 auto; }
+        .form-container { background: #fff; padding: 20px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); margin-bottom: 30px; }
+        .form-group { margin-bottom: 15px; }
+        .form-group label { display: block; font-weight: bold; margin-bottom: 5px; }
+        .form-group input, .form-group select { width: 100%; padding: 8px; box-sizing: border-box; border: 1px solid #ccc; border-radius: 4px; }
+        .btn { padding: 10px 15px; border: none; border-radius: 4px; cursor: pointer; color: white; font-weight: bold; }
+        .btn-primary { background-color: #007bff; }
+        .btn-secondary { background-color: #6c757d; }
+        .btn-warning { background-color: #ffc107; color: black; }
+        .btn-danger { background-color: #dc3545; }
+        .btn:hover { opacity: 0.9; }
+        table { width: 100%; border-collapse: collapse; background: #fff; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
+        th, td { padding: 12px; border: 1px solid #ddd; text-align: left; }
+        th { background-color: #e9ecef; }
+        .error-msg { color: #dc3545; margin-bottom: 15px; display: none; background: #f8d7da; padding: 10px; border-radius: 4px; }
+    </style>
+</head>
+<body>
+<div class="container">
+    <h1>Product Information Management</h1>
+
+    <div class="form-container">
+        <h2 id="form-title">Add New Product</h2>
+        <div id="error-box" class="error-msg"></div>
+        <form id="product-form">
+            <input type="hidden" id="product-id">
+            
+            <div class="form-group">
+                <label>Name (Length: 2-32 chars):</label>
+                <input type="text" id="name" required minlength="2" maxlength="32">
+            </div>
+
+            <div class="form-group">
+                <label>Quantity (> 10):</label>
+                <input type="number" id="quantity" required min="11">
+            </div>
+
+            <div class="form-group">
+                <label>Price ($0.01 - $999.99):</label>
+                <input type="number" step="0.01" id="price" required min="0.01" max="999.99">
+            </div>
+
+            <div class="form-group">
+                <label>Size:</label>
+                <select id="size" required>
+                    <option value="T">T - Tiny</option>
+                    <option value="S">S - Small</option>
+                    <option value="M">M - Medium</option>
+                    <option value="L">L - Large</option>
+                    <option value="B">B - Big</option>
+                    <option value="H">H - Huge</option>
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label>Status:</label>
+                <select id="status" required>
+                    <option value="true">New</option>
+                    <option value="false">Old</option>
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label>Date Import:</label>
+                <input type="date" id="date_import" required>
+            </div>
+
+            <button type="submit" id="save-btn" class="btn btn-primary">Save Product</button>
+            <button type="button" id="cancel-btn" class="btn btn-secondary" onclick="resetForm()" style="display: none;">Cancel Edit</button>
+        </form>
+    </div>
+
+    <h2>Product Records</h2>
+    <table>
+        <thead>
+            <tr>
+                <th>ID</th>
+                <th>Name</th>
+                <th>Quantity</th>
+                <th>Price ($)</th>
+                <th>Size</th>
+                <th>Status</th>
+                <th>Date Import</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody id="product-table-body">
+            </tbody>
+    </table>
+</div>
+
+<script>
+    document.addEventListener("DOMContentLoaded", fetchProducts);
+
+    // FETCH & VIEW RECORDS
+    function fetchProducts() {
+        fetch('/api/products')
+            .then(res => res.json())
+            .then(products => {
+                const tbody = document.getElementById('product-table-body');
+                tbody.innerHTML = '';
+                products.forEach(p => {
+                    tbody.innerHTML += `
+                        <tr>
+                            <td>${p.id}</td>
+                            <td>${escapeHtml(p.name)}</td>
+                            <td>${p.quantity}</td>
+                            <td>${p.price.toFixed(2)}</td>
+                            <td>${p.size}</td>
+                            <td>${p.status ? 'New' : 'Old'}</td>
+                            <td>${p.date_import}</td>
+                            <td>
+                                <button class="btn btn-warning" onclick='startEdit(${JSON.stringify(p)})'>Edit</button>
+                                <button class="btn btn-danger" onclick="deleteProduct(${p.id})">Delete</button>
+                            </td>
+                        </tr>
+                    `;
+                });
+            });
+    }
+
+    // CREATE OR UPDATE RECORD
+    document.getElementById('product-form').addEventListener('submit', function(e) {
+        e.preventDefault();
+        
+        const id = document.getElementById('product-id').value;
+        const payload = {
+            name: document.getElementById('name').value,
+            quantity: parseInt(document.getElementById('quantity').value),
+            price: parseFloat(document.getElementById('price').value),
+            size: document.getElementById('size').value,
+            status: document.getElementById('status').value === 'true',
+            date_import: document.getElementById('date_import').value
+        };
+
+        const method = id ? 'PUT' : 'POST';
+        const url = id ? `/api/products/${id}` : '/api/products';
+
+        fetch(url, {
+            method: method,
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        })
+        .then(res => res.json())
+        .then(data => {
+            if (data.success) {
+                hideError();
+                resetForm();
+                fetchProducts();
+            } else {
+                showError(data.errors.join('<br>'));
+            }
+        });
+    });
+
+    // START EDIT MODE
+    function startEdit(product) {
+        document.getElementById('form-title').innerText = "Edit Product (ID: " + product.id + ")";
+        document.getElementById('product-id').value = product.id;
+        document.getElementById('name').value = product.name;
+        document.getElementById('quantity').value = product.quantity;
+        document.getElementById('price').value = product.price;
+        document.getElementById('size').value = product.size;
+        document.getElementById('status').value = product.status.toString();
+        document.getElementById('date_import').value = product.date_import;
+        
+        document.getElementById('cancel-btn').style.display = 'inline-block';
+        hideError();
+    }
+
+    // DELETE RECORD WITH CONFIRMATION
+    function deleteProduct(id) {
+        if (confirm("Are you sure you want to delete product #" + id + "?")) {
+            fetch(`/api/products/${id}`, { method: 'DELETE' })
+                .then(res => res.json())
+                .then(data => {
+                    if (data.success) {
+                        fetchProducts();
+                    } else {
+                        alert(data.errors.join("\n"));
+                    }
+                });
+        }
+    }
+
+    function resetForm() {
+        document.getElementById('form-title').innerText = "Add New Product";
+        document.getElementById('product-id').value = '';
+        document.getElementById('product-form').reset();
+        document.getElementById('cancel-btn').style.display = 'none';
+        hideError();
+    }
+
+    function showError(msg) {
+        const box = document.getElementById('error-box');
+        box.innerHTML = msg;
+        box.style.display = 'block';
+    }
+
+    function hideError() {
+        const box = document.getElementById('error-box');
+        box.style.display = 'none';
+    }
+
+    function escapeHtml(text) {
+        return text.replace(/[&<>"']/g, function(m) {
+            return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[m];
+        });
+    }
+</script>
+</body>
+</html>
